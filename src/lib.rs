@@ -11,12 +11,23 @@ use core::{lowest_price, match_priority, offer_slot, split_query_and_level};
 use mod_api::{
     backend_of, Flow, Hand, Hooks, HostSide, LevelRef, MerchantRef, ServerHost, Tag, Text,
 };
+use std::sync::OnceLock;
+
+/// `ParticleTypes.HAPPY_VILLAGER` and `ParticleTypes.ANGRY_VILLAGER`, requested
+/// once at registration and used where the original calls `sendParticles`.
+static HAPPY_VILLAGER: OnceLock<mod_api::ParticleKey> = OnceLock::new();
+static ANGRY_VILLAGER: OnceLock<mod_api::ParticleKey> = OnceLock::new();
 
 #[derive(Default)]
 pub struct Mod;
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn register(&self, r: &mut dyn mod_api::Registrar, _cx: &mod_api::RegistrationContext) {
+        let _ = HAPPY_VILLAGER.set(r.particle_key("minecraft:happy_villager"));
+        let _ = ANGRY_VILLAGER.set(r.particle_key("minecraft:angry_villager"));
+    }
+
     /// `UseBlockCallback` in the original: a right click on a lectern whose
     /// attached sign names an enchantment rewrites the villager's book trade.
     fn right_click_block(
@@ -172,6 +183,26 @@ fn send_success(
     enchantment_level: u32,
     price: i32,
 ) {
+    // `sendSuccess` in order: the happy particles, the yes sound, the glow,
+    // then the green line.
+    if let Some(at) = entity_position(host, entity) {
+        let at = [at[0], at[1] + 1.0, at[2]];
+        spawn_particles(host, level, HAPPY_VILLAGER.get().copied(), at, [0.5; 3], 15);
+        let _ = level.play_sound(
+            host,
+            "minecraft:entity.villager.yes",
+            at,
+            mod_api::SoundSource::Neutral,
+            1.0,
+            1.0,
+        );
+    }
+    if let Some(effect) = host.effect_key("minecraft:glowing") {
+        let glow = mod_api::ActiveEffect::new(effect, 200, 0, false, false, false);
+        if let Some(living) = host.living(entity) {
+            let _ = living.add_effect(host, &glow);
+        }
+    }
     let _ = player.tell(
         host,
         Text::literal(format!(
@@ -179,27 +210,8 @@ fn send_success(
         ))
         .with_style(green_style()),
     );
-    let Some(at) = entity_position(host, entity) else {
-        return;
-    };
-    let _ = level.play_sound(
-        host,
-        "minecraft:entity.villager.yes",
-        [at[0], at[1] + 1.0, at[2]],
-        mod_api::SoundSource::Neutral,
-        1.0,
-        1.0,
-    );
-    if let Some(effect) = host.effect_key("minecraft:glowing") {
-        let glow = mod_api::ActiveEffect::new(effect, 200, 0, false, false, false);
-        if let Some(living) = host.living(entity) {
-            let _ = living.add_effect(host, &glow);
-        }
-    }
 }
 
-/// `LibrarianCore.sendFailure`: the villager's no sound and the red chat line,
-/// at the villager when there is one, at the lectern otherwise.
 fn send_failure(
     host: &mut dyn ServerHost,
     player: mod_api::PlayerRef,
@@ -208,18 +220,24 @@ fn send_failure(
     pos: [i32; 3],
     reason: &str,
 ) {
-    let _ = player.tell(
-        host,
-        Text::literal(format!("[Librarian Filter] {reason}")).with_style(red_style()),
-    );
-    let at = entity
+    // `sendFailure`: around the villager when one was found, else the fallback
+    // position, each with its own count and spread.
+    let villager_at = entity
         .and_then(|entity| entity_position(host, entity))
-        .map(|at| [at[0], at[1] + 1.0, at[2]])
-        .unwrap_or([
-            pos[0] as f64 + 0.5,
-            pos[1] as f64 + 1.0,
-            pos[2] as f64 + 0.5,
-        ]);
+        .map(|at| [at[0], at[1] + 1.0, at[2]]);
+    let (at, spread, count) = match villager_at {
+        Some(at) => (at, [0.4; 3], 8),
+        None => (
+            [
+                pos[0] as f64 + 0.5,
+                pos[1] as f64 + 1.0,
+                pos[2] as f64 + 0.5,
+            ],
+            [0.3; 3],
+            5,
+        ),
+    };
+    spawn_particles(host, level, ANGRY_VILLAGER.get().copied(), at, spread, count);
     let _ = level.play_sound(
         host,
         "minecraft:entity.villager.no",
@@ -228,9 +246,29 @@ fn send_failure(
         1.0,
         1.0,
     );
+    let _ = player.tell(
+        host,
+        Text::literal(format!("[Librarian Filter] {reason}")).with_style(red_style()),
+    );
 }
 
-/// `TextStyle` is `#[non_exhaustive]`; build the colour through `default`.
+/// `ServerLevel.sendParticles`: `count` particles around `at`, every offset a
+/// Gaussian times `spread`, `speed` scaling their motion.
+fn spawn_particles(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    key: Option<mod_api::ParticleKey>,
+    at: [f64; 3],
+    spread: [f64; 3],
+    count: i32,
+) {
+    let Some(key) = key else {
+        return;
+    };
+    let options = mod_api::ParticleOptions::simple(key);
+    let _ = level.send_particles(host, &options, None, at, spread, 0.02, count);
+}
+
 fn green_style() -> mod_api::text::TextStyle {
     let mut style = mod_api::text::TextStyle::default();
     style.color = Some("green".to_owned());
