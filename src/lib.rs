@@ -5,6 +5,7 @@
 //! same licence. Behaviour follows the published jar one function at a time; see
 //! `core.rs` for the price table, the level parser and the match ranking.
 
+mod commands;
 mod core;
 
 use core::{lowest_price, match_priority, offer_slot, split_query_and_level};
@@ -23,6 +24,22 @@ pub struct Mod;
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut mod_api::RegisterCommandsEvent<'_>) {
+        commands::register(event);
+    }
+
+    fn run_mod_command(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut mod_api::RunModCommandEvent<'_>,
+    ) -> Flow {
+        if commands::run(host, event.source, event.command) {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
     fn register(&self, r: &mut dyn mod_api::Registrar, _cx: &mod_api::RegistrationContext) {
         let _ = HAPPY_VILLAGER.set(r.particle_key("minecraft:happy_villager"));
         let _ = ANGRY_VILLAGER.set(r.particle_key("minecraft:angry_villager"));
@@ -269,6 +286,12 @@ fn spawn_particles(
     let _ = level.send_particles(host, &options, None, at, spread, 0.02, count);
 }
 
+pub(crate) fn styled(color: &str, text: impl Into<String>) -> Text {
+    let mut style = mod_api::text::TextStyle::default();
+    style.color = Some(color.to_owned());
+    Text::literal(text).with_style(style)
+}
+
 fn green_style() -> mod_api::text::TextStyle {
     let mut style = mod_api::text::TextStyle::default();
     style.color = Some("green".to_owned());
@@ -282,7 +305,7 @@ fn red_style() -> mod_api::text::TextStyle {
 }
 
 /// An entity's feet position, when the host answers.
-fn entity_position(host: &dyn mod_api::Host, entity: mod_api::EntityRef) -> Option<[f64; 3]> {
+pub(crate) fn entity_position(host: &dyn mod_api::Host, entity: mod_api::EntityRef) -> Option<[f64; 3]> {
     backend_of(host)?.entity_position(entity)
 }
 
@@ -501,7 +524,7 @@ fn job_site_of(host: &mut dyn ServerHost, entity: mod_api::EntityRef) -> Option<
 }
 
 /// Whether `at` lies inside the inclusive bounds.
-fn in_box(at: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
+pub(crate) fn in_box(at: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
     at[0] >= min[0]
         && at[0] <= max[0]
         && at[1] >= min[1]
@@ -511,7 +534,7 @@ fn in_box(at: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
 }
 
 /// Whether the entity's saved data is a villager's (`Villager.class`).
-fn is_villager(host: &mut dyn ServerHost, entity: mod_api::EntityRef) -> bool {
+pub(crate) fn is_villager(host: &mut dyn ServerHost, entity: mod_api::EntityRef) -> bool {
     let Some(data) = entity.nbt(host) else {
         return false;
     };
@@ -528,7 +551,7 @@ fn has_traded_for_current_level(host: &dyn mod_api::Host, villager: MerchantRef)
 
 /// `LibrarianCore.findMatchingEnchantment`: the first sign line that names an
 /// enchantment, with the level the line asks for (else the maximum).
-fn find_matching_enchantment(
+pub(crate) fn find_matching_enchantment(
     host: &dyn ServerHost,
     level: LevelRef,
     lines: &[String],
@@ -576,7 +599,7 @@ fn find_matching_enchantment(
 /// when that read does not answer) and its localised name (read from the
 /// server's language layer, `None` when the key has no text). Nothing from the
 /// game's data is baked into this mod: it is read from the player's own files.
-fn enchantment_names(
+pub(crate) fn enchantment_names(
     host: &dyn ServerHost,
     level: LevelRef,
 ) -> Vec<(String, Option<u32>, Option<String>)> {
@@ -646,10 +669,7 @@ fn apply_enchanted_book_trade(
     let Some(mut result) = mod_api::ItemStack::new(book_result, 1) else {
         return false;
     };
-    let stored = Tag::compound([(
-        "levels",
-        Tag::compound([(enchantment, Tag::Int(level as i32))]),
-    )]);
+    let stored = Tag::compound([(enchantment, Tag::Int(level as i32))]);
     let components = Tag::compound([("minecraft:stored_enchantments", stored)]);
     let Tag::Compound(components) = components else {
         return false;
