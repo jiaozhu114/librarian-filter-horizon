@@ -252,28 +252,33 @@ fn entity_position(host: &dyn mod_api::Host, entity: mod_api::EntityRef) -> Opti
 /// there and a sign around it. A sign with text wins over an empty one, as the
 /// original prefers one whose lines are not all blank.
 fn find_sign(host: &dyn mod_api::Host, level: LevelRef, pos: [i32; 3]) -> Option<[i32; 3]> {
-    let around = level.block_entities(
-        host,
-        [pos[0] - 1, pos[1] - 1, pos[2] - 1],
-        [pos[0] + 1, pos[1] + 1, pos[2] + 1],
-    )?;
-    let mut lectern = false;
-    for at in &around {
-        if at.pos == pos && at.id == "minecraft:lectern" {
-            lectern = true;
-        }
-    }
-    if !lectern {
+    // Read each cell's block state instead of listing block entities: the
+    // server-side entity listing does not always carry a wall sign next to the
+    // lectern, while the state read does.
+    let name_at = |at: [i32; 3]| -> Option<String> {
+        level
+            .block_state(host, at)
+            .and_then(|state| host.block_state_string(state))
+            .map(|text| {
+                text.split('[')
+                    .next()
+                    .unwrap_or(&text)
+                    .to_owned()
+            })
+    };
+    if name_at(pos).as_deref() != Some("minecraft:lectern") {
         return None;
     }
-    let is_sign = |id: &str| id == "minecraft:sign" || id == "minecraft:hanging_sign";
+    let is_sign = |id: &str| {
+        id == "minecraft:sign" || id == "minecraft:hanging_sign" || id.ends_with("_sign")
+    };
     let mut fallback = None;
     for dir in facing_dirs(host, level, pos) {
         let candidate = [pos[0] + dir[0], pos[1] + dir[1], pos[2] + dir[2]];
-        if !around
-            .iter()
-            .any(|at| at.pos == candidate && is_sign(&at.id))
-        {
+        let Some(name) = name_at(candidate) else {
+            continue;
+        };
+        if !is_sign(&name) {
             continue;
         }
         if fallback.is_none() {
@@ -307,6 +312,13 @@ fn facing_dirs(host: &dyn mod_api::Host, level: LevelRef, pos: [i32; 3]) -> Vec<
     }
     dirs.push([0, 1, 0]);
     dirs.push([0, -1, 0]);
+    // A lectern with no readable `facing` still gets every neighbour, so the
+    // search never comes up empty on a server that cannot describe the state.
+    for dir in [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]] {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
     dirs
 }
 
@@ -377,10 +389,11 @@ fn find_assigned_villager(
     let max = [pos[0] as f64 + 17.0, pos[1] as f64 + 17.0, pos[2] as f64 + 17.0];
     let near: Vec<(mod_api::EntityRef, [f64; 3])> = {
         let backend = backend_of(host)?;
-        let entities = backend.level_entities_in(level, min, max)?;
+        let entities = backend.level_all_entities(level)?;
         entities
             .iter()
             .filter_map(|entity| backend.entity_position(*entity).map(|at| (*entity, at)))
+            .filter(|(_, at)| in_box(*at, min, max))
             .collect()
     };
     let mut candidates: Vec<(f64, bool, mod_api::EntityRef, MerchantRef)> = Vec::new();
@@ -388,9 +401,9 @@ fn find_assigned_villager(
         let Some(merchant) = host.merchant(entity) else {
             continue;
         };
-        // `getEntitiesOfClass(Villager.class, ...)`: a wandering trader is a
-        // merchant with no villager data, so its profession reads as `None`.
-        if merchant.profession(host).is_none() {
+        // A wandering trader is a merchant too, so keep only villagers, whose
+        // saved data carries `VillagerData`; the original asks for Villager.class.
+        if !is_villager(host, entity) {
             continue;
         }
         if let Some(living) = host.living(entity) {
@@ -447,6 +460,25 @@ fn job_site_of(host: &mut dyn ServerHost, entity: mod_api::EntityRef) -> Option<
         return None;
     };
     (at.len() == 3).then(|| [at[0], at[1], at[2]])
+}
+
+/// Whether `at` lies inside the inclusive bounds.
+fn in_box(at: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
+    at[0] >= min[0]
+        && at[0] <= max[0]
+        && at[1] >= min[1]
+        && at[1] <= max[1]
+        && at[2] >= min[2]
+        && at[2] <= max[2]
+}
+
+/// Whether the entity's saved data is a villager's (`Villager.class`).
+fn is_villager(host: &mut dyn ServerHost, entity: mod_api::EntityRef) -> bool {
+    let Some(data) = entity.nbt(host) else {
+        return false;
+    };
+    let root = Tag::Compound(data);
+    root.get("VillagerData").is_some()
 }
 
 /// `LibrarianCore.hasTradedForCurrentLevel`: any offer used at least once.
