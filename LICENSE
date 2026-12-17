@@ -1,0 +1,33 @@
+Creative Commons Legal Code
+
+CC0 1.0 Universal
+
+The person who associated a work with this deed has dedicated the work to the
+public domain by waiving all of his or her rights to the work worldwide under
+copyright law, including all related and neighboring rights, to the extent
+allowed by law.
+
+You can copy, modify, distribute and perform the work, even for commercial
+purposes, all without asking permission.
+
+In no way are the patent or trademark rights of any person affected by CC0, nor
+are the rights that other persons may have in the work or in how the work is
+used, such as publicity or privacy rights.
+
+Unless expressly stated otherwise, I make no warranties about the work and
+disclaim all liability for all uses of the work, to the fullest extent
+permitted by applicable law.
+
+When using or citing the work, you should not imply endorsement by the author
+or the affirmer.
+
+## Credits
+
+This is a Horizon port of the Fabric mod `librarian-filter`.
+
+- Original author: **gbdhapa**
+  (https://www.curseforge.com/minecraft/mc-mods/librarian-filter)
+- Horizon port: **jiaozhu114**
+
+The original mod is CC0-1.0. This port reproduces its behaviour in Rust and
+carries the same licence.

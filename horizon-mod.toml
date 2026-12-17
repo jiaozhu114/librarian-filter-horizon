@@ -1,0 +1,18 @@
+id = "librarian_filter"
+name = "Librarian Filter"
+version = "0.1.0"
+api = "0.2"
+side = "server"
+license = "CC0-1.0"
+authors = ["IGxxD! (original librarian-filter)", "jiaozhu114 (Horizon port)"]
+capabilities = ["registries"]
+description = """
+Filter a librarian's enchanted book trades to the enchantment you actually want.
+
+A port of the Fabric mod `librarian-filter` (Easy librarian trade mod) by IGxxD!
+to Horizon. The original is CC0-1.0 (public domain), so this port only credits it.
+"""
+
+[wasm]
+sha512 = "d882e4fe78ef557914107dde5b60952f0eb7b3eafa9b4c3158ebaa50ffdb0522cdf66cf2a0d79428f426d6ce10fe8d32ad59391e993c09b1db6b1137ef35f782"
+toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
