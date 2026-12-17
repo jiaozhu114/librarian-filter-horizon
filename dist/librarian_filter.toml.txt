@@ -38,4 +38,4 @@ categories = ["utility"]
 [[versions]]
 version = "0.1.0"
 file = "librarian_filter.hmod"
-sha256 = "3dc6e3b95b9672b6043fb341b1ec56eff15443c33cf51f8327bc34da87809c45"
+sha256 = "cd7d765f4ce39daa3e3c9b6896c84f9e7b4b93171a153dc0ff4c44004b7822dc"

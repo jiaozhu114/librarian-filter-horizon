@@ -71,6 +71,7 @@ impl Hooks for Mod {
             return if find_sign(client, level, clicked)
                 .is_some_and(|sign| !sign_lines(client, level, sign).is_empty())
             {
+                *event.cancellation_result = mod_api::InteractionResult::Success;
                 Flow::Cancel
             } else {
                 Flow::Continue
@@ -99,7 +100,8 @@ impl Hooks for Mod {
         }
         let Some((villager_entity, villager)) = find_assigned_villager(host, level, pos) else {
             send_failure(host, player, level, None, pos, "No villager found with this lectern as their job station.");
-            return Flow::Cancel;
+            *event.cancellation_result = mod_api::InteractionResult::Success;
+        return Flow::Cancel;
         };
 
         let profession = villager.profession(host).unwrap_or_default();
@@ -116,7 +118,8 @@ impl Hooks for Mod {
                 pos,
                 "Workstation must belong to a Librarian.",
             );
-            return Flow::Cancel;
+            *event.cancellation_result = mod_api::InteractionResult::Success;
+        return Flow::Cancel;
         }
         if has_traded_for_current_level(host, villager) {
             send_failure(
@@ -127,7 +130,8 @@ impl Hooks for Mod {
                 pos,
                 "Villager has already been traded with at their current level.",
             );
-            return Flow::Cancel;
+            *event.cancellation_result = mod_api::InteractionResult::Success;
+        return Flow::Cancel;
         }
 
         let Some((enchantment, resolved_level, datapack_max_level)) =
@@ -142,7 +146,8 @@ impl Hooks for Mod {
                 pos,
                 &format!("No matching enchantment found for: {summary}"),
             );
-            return Flow::Cancel;
+            *event.cancellation_result = mod_api::InteractionResult::Success;
+        return Flow::Cancel;
         };
         // Neither the sign nor the datapack names a level: ask for one rather
         // than guess an enchantment's maximum.
@@ -155,7 +160,8 @@ impl Hooks for Mod {
                 pos,
                 "Cannot determine this enchantment's maximum level; write the level on the sign (for example: sharpness 5).",
             );
-            return Flow::Cancel;
+            *event.cancellation_result = mod_api::InteractionResult::Success;
+        return Flow::Cancel;
         };
         let max_level = datapack_max_level.unwrap_or(0);
 
@@ -168,7 +174,8 @@ impl Hooks for Mod {
                 pos,
                 "Failed to update villager trades.",
             );
-            return Flow::Cancel;
+            *event.cancellation_result = mod_api::InteractionResult::Success;
+        return Flow::Cancel;
         }
         let path = enchantment
             .rsplit_once(':')
