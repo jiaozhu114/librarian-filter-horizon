@@ -1,5 +1,7 @@
 # Librarian Filter for Horizon
 
+English | [中文](README.zh.md)
+
 A Horizon port of the Fabric mod **`librarian-filter`** (*Easy librarian trade mod*)
 by **IGxxD!** — <https://github.com/gulab9762/Librarian-filter> — CC0-1.0,
 behaviour for behaviour.
